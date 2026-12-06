@@ -146,7 +146,11 @@ export default {
       const models=(env.AI_MODELS || DEFAULT_MODEL).split(",").map(v=>v.trim()).filter(Boolean);
       return json({models:models.map(name=>({name})),defaultModel:models[0],provider:"Cloudflare Workers AI"});
     }
-    if (!url.pathname.startsWith("/api/")) {\n      if (env.ASSETS) return env.ASSETS.fetch(request);\n      return json({error:"Not found"},404);\n    }\n    if (!env.DB) return json({error:"D1 binding DB chưa được cấu hình."},503);
+    if (!url.pathname.startsWith("/api/")) {
+      if (env.ASSETS return env.ASSETS.fetch(request);
+      return json({error:"Not found"},404);
+    }
+    if (!env.DB) return json({error:"D1 binding DB chưa được cấu hình."},503);
     try {
       if (url.pathname === "/api/auth/register" && request.method === "POST") return await register(request,env);
       if (url.pathname === "/api/auth/login" && request.method === "POST") return await login(request,env);
