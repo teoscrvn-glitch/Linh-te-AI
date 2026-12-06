@@ -147,7 +147,7 @@ export default {
       return json({models:models.map(name=>({name})),defaultModel:models[0],provider:"Cloudflare Workers AI"});
     }
     if (!url.pathname.startsWith("/api/")) {
-      if (env.ASSETS return env.ASSETS.fetch(request);
+      if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({error:"Not found"},404);
     }
     if (!env.DB) return json({error:"D1 binding DB chưa được cấu hình."},503);
