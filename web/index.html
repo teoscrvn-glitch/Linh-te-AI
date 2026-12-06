@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Linh Tê AI</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">L</div><div><strong>Linh Tê AI</strong><small>Cloud intelligence</small></div></div>
+      <button class="new-chat" id="newChat">＋ Cuộc trò chuyện mới</button>
+      <div class="side-label">KHÔNG GIAN LÀM VIỆC</div>
+      <button class="side-item active">◈ Trò chuyện</button>
+      <button class="side-item" id="openFiles">▤ Phân tích tệp ZIP</button>
+      <div class="sidebar-bottom"><span class="status-dot"></span><span id="connection">Đang kiểm tra Ollama…</span></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="menuButton" aria-label="Menu">☰</button>
+        <div class="model-wrap"><span class="muted">Model</span><select id="modelSelect"><option value="">Đang tải model…</option></select></div>
+        <span class="cloud-label">● CLOUD WORKSPACE</span>
+      </header>
+
+      <section class="chat-area" id="chatArea">
+        <div class="welcome" id="welcome">
+          <div class="hero-mark">L</div>
+          <p class="eyebrow">LINH TÊ AI · V0.1</p>
+          <h1>Xin chào. Tôi có thể giúp gì?</h1>
+          <p class="welcome-sub">Trợ lý AI chạy trên Ollama của máy chủ cloud bạn cấu hình.</p>
+          <div class="suggestions">
+            <button data-prompt="Giải thích cấu trúc một dự án Node.js.">Giải thích cấu trúc dự án</button>
+            <button data-prompt="Viết một hàm JavaScript có kiểm tra lỗi.">Viết code JavaScript</button>
+            <button data-prompt="Hướng dẫn cách phân tích một file ZIP an toàn.">Phân tích file an toàn</button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <section class="composer-wrap">
+        <div class="file-panel" id="filePanel" hidden>
+          <div><strong>Phân tích tệp ZIP</strong><small>Chỉ liệt kê và kiểm tra đường dẫn; chưa giải nén hoặc chạy file.</small></div>
+          <input type="file" id="zipInput" accept=".zip,application/zip">
+          <button id="inspectZip">Kiểm tra ZIP</button>
+          <button class="icon-button" id="closeFiles" aria-label="Đóng">×</button>
+        </div>
+        <form class="composer" id="chatForm">
+          <textarea id="prompt" rows="1" placeholder="Nhắn tin cho Linh Tê AI…" required></textarea>
+          <div class="composer-footer"><span>AI có thể trả lời chưa chính xác. Hãy kiểm tra code trước khi dùng.</span><button class="send-button" id="sendButton" type="submit">↑</button></div>
+        </form>
+        <p class="footnote">Linh Tê AI · Kết nối Ollama · Không gửi dữ liệu nếu chưa bấm gửi</p>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
