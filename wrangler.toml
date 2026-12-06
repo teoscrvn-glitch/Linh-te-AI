@@ -1,0 +1,8 @@
+name = "linh-te-ai"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
