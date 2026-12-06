@@ -22,15 +22,15 @@
       <header class="topbar">
         <button class="mobile-menu" id="menuButton" aria-label="Menu">☰</button>
         <div class="model-wrap"><span class="muted">Model</span><select id="modelSelect"><option value="">Đang tải model…</option></select></div>
-        <span class="cloud-label">● CLOUD WORKSPACE</span>
+        <div class="account-bar"><span id="starBalance">⭐ —</span><button id="loginButton" class="account-button">Đăng nhập</button><button id="registerButton" class="account-button primary">Tạo tài khoản</button><button id="logoutButton" class="account-button" hidden>Thoát</button></div>
       </header>
 
-      <section class="chat-area" id="chatArea">
+      <section class="auth-card" id="authCard" hidden><form id="authForm"><h2 id="authTitle">Đăng nhập Linh Tê AI</h2><label>Tên tài khoản<input id="authUsername" minlength="3" maxlength="20" autocomplete="username" required></label><label>Mật khẩu<input id="authPassword" type="password" minlength="8" maxlength="128" autocomplete="current-password" required></label><p id="authError" role="alert"></p><button class="account-button primary" id="authSubmit" type="submit">Đăng nhập</button><button class="text-button" id="authSwitch" type="button">Chưa có tài khoản? Tạo tài khoản</button><button class="text-button" id="authClose" type="button">Đóng</button></form></section>\n      <section class="chat-area" id="chatArea">
         <div class="welcome" id="welcome">
           <div class="hero-mark">L</div>
           <p class="eyebrow">LINH TÊ AI · V0.1</p>
           <h1>Xin chào. Tôi có thể giúp gì?</h1>
-          <p class="welcome-sub">Trợ lý AI chạy trên Ollama của máy chủ cloud bạn cấu hình.</p>
+          <p class="welcome-sub">Trợ lý AI chạy trên Cloudflare Workers AI. Mỗi lượt chat tiêu hao sao.</p>
           <div class="suggestions">
             <button data-prompt="Giải thích cấu trúc một dự án Node.js.">Giải thích cấu trúc dự án</button>
             <button data-prompt="Viết một hàm JavaScript có kiểm tra lỗi.">Viết code JavaScript</button>
@@ -51,7 +51,7 @@
           <textarea id="prompt" rows="1" placeholder="Nhắn tin cho Linh Tê AI…" required></textarea>
           <div class="composer-footer"><span>AI có thể trả lời chưa chính xác. Hãy kiểm tra code trước khi dùng.</span><button class="send-button" id="sendButton" type="submit">↑</button></div>
         </form>
-        <p class="footnote">Linh Tê AI · Kết nối Ollama · Không gửi dữ liệu nếu chưa bấm gửi</p>
+        <p class="footnote">Linh Tê AI · Cloudflare Workers AI · 1 sao / lượt chat</p>
       </section>
     </main>
   </div>
