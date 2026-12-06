@@ -93,6 +93,46 @@ async function claimReferral(user, body, env) {
   await env.DB.prepare("INSERT INTO referrals (referrer_user_id,invited_user_id,status) VALUES (?,?, 'pending')").bind(referrer.id,user.id).run();
   return json({ok:true,message:"Đã ghi nhận mã giới thiệu. Thưởng sẽ được cộng khi tài khoản hoàn thành lượt chat đầu tiên."});
 }
+
+async function submitRewardClaim(user, body, env) {
+  const taskId = String(body.taskId || "");
+  const evidence = String(body.evidence || "").trim().slice(0,1000);
+  if (!taskId || evidence.length < 5) return json({error:"Chọn nhiệm vụ và cung cấp minh chứng hợp lệ."},400);
+  const task = await env.DB.prepare("SELECT id FROM reward_tasks WHERE id=? AND active=1").bind(taskId).first();
+  if (!task) return json({error:"Nhiệm vụ không tồn tại hoặc đã đóng."},404);
+  const id = randomHex(12);
+  try {
+    await env.DB.prepare("INSERT INTO reward_claims (id,user_id,task_id,evidence) VALUES (?,?,?,?)").bind(id,user.id,taskId,evidence).run();
+  } catch {
+    return json({error:"Bạn đã gửi nhiệm vụ này trước đó."},409);
+  }
+  return json({ok:true,message:"Đã gửi minh chứng. Sao sẽ được cộng sau khi quản trị viên xác minh.",claimId:id},201);
+}
+async function adminClaims(request, env) {
+  if (!env.ADMIN_KEY || request.headers.get("x-admin-key") !== env.ADMIN_KEY) return json({error:"Không có quyền quản trị."},403);
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare("SELECT c.id,c.evidence,c.status,c.created_at,u.username,t.title,t.reward_stars FROM reward_claims c JOIN users u ON u.id=c.user_id JOIN reward_tasks t ON t.id=c.task_id WHERE c.status='pending' ORDER BY c.created_at ASC LIMIT 100").all();
+    return json({claims:rows.results || []});
+  }
+  if (request.method === "POST") {
+    const body=await request.json();
+    const id=String(body.claimId || "");
+    const decision=body.decision === "approve" ? "approved" : body.decision === "reject" ? "rejected" : "";
+    if (!id || !decision) return json({error:"Thiếu claimId hoặc quyết định."},400);
+    const claim=await env.DB.prepare("UPDATE reward_claims SET status=?,reviewed_at=unixepoch() WHERE id=? AND status='pending' RETURNING user_id,task_id").bind(decision,id).first();
+    if (!claim) return json({error:"Yêu cầu không tồn tại hoặc đã được xử lý."},404);
+    if (decision === "approved") {
+      const task=await env.DB.prepare("SELECT reward_stars,title FROM reward_tasks WHERE id=?").bind(claim.task_id).first();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(task.reward_stars,claim.user_id),
+        env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,?)").bind(claim.user_id,task.reward_stars,"Hoàn thành nhiệm vụ: "+task.title)
+      ]);
+    }
+    return json({ok:true,status:decision});
+  }
+  return json({error:"Method not allowed"},405);
+}
+
 async function chat(request, env, user) {
   const body = await request.json();
   if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 30) return json({error:"messages phải có từ 1 đến 30 phần tử."},400);
@@ -162,6 +202,13 @@ export default {
       if (url.pathname === "/api/auth/me" && request.method === "GET") return user ? json({ok:true,...await wallet(user,env)}) : json({user:null},200);
       if (!user) return json({error:"Vui lòng đăng nhập để tiếp tục.",code:"AUTH_REQUIRED"},401);
       if (url.pathname === "/api/wallet" && request.method === "GET") return json(await wallet(user,env));
+      if (url.pathname === "/api/rewards/tasks" && request.method === "GET") {
+        const rows=await env.DB.prepare("SELECT id,title,description,reward_stars,task_type FROM reward_tasks WHERE active=1 ORDER BY reward_stars DESC").all();
+        const claims=await env.DB.prepare("SELECT task_id,status FROM reward_claims WHERE user_id=?").bind(user.id).all();
+        return json({tasks:rows.results || [],claims:claims.results || []});
+      }
+      if (url.pathname === "/api/rewards/claim" && request.method === "POST") return await submitRewardClaim(user,await request.json(),env);
+      if (url.pathname.startsWith("/api/admin/claims")) return await adminClaims(request,env);
       if (url.pathname === "/api/rewards/referral" && request.method === "POST") return await claimReferral(user,await request.json(),env);
       if (url.pathname === "/api/chat" && request.method === "POST") return await chat(request,env,user);
     } catch(error) { return json({error:"Lỗi máy chủ.",detail:error.message},500); }
