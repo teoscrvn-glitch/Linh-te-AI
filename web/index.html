@@ -1,60 +1,36 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
-  <title>Linh Tê AI</title>
-  <link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#212121"><meta name="description" content="Linh Tê AI — trợ lý AI đa năng trên Cloudflare.">
+  <title>Linh Tê AI</title><link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand"><div class="brand-mark">L</div><div><strong>Linh Tê AI</strong><small>Cloud intelligence</small></div></div>
-      <button class="new-chat" id="newChat">＋ Cuộc trò chuyện mới</button>
-      <div class="side-label">KHÔNG GIAN LÀM VIỆC</div>
-      <button class="side-item active">◈ Trò chuyện</button>
-      <button class="side-item" id="openFiles">▤ Phân tích tệp ZIP</button>
-      <div class="sidebar-bottom"><span class="status-dot"></span><span id="connection">Đang kiểm tra Ollama…</span></div>
-    </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <button class="mobile-menu" id="menuButton" aria-label="Menu">☰</button>
-        <div class="model-wrap"><span class="muted">Model</span><select id="modelSelect"><option value="">Đang tải model…</option></select></div>
-        <div class="account-bar"><span id="starBalance">⭐ —</span><button id="loginButton" class="account-button">Đăng nhập</button><button id="registerButton" class="account-button primary">Tạo tài khoản</button><button id="logoutButton" class="account-button" hidden>Thoát</button></div>
-      </header>
-
-      <section class="auth-card" id="authCard" hidden><form id="authForm"><h2 id="authTitle">Đăng nhập Linh Tê AI</h2><label>Tên tài khoản<input id="authUsername" minlength="3" maxlength="20" autocomplete="username" required></label><label>Mật khẩu<input id="authPassword" type="password" minlength="8" maxlength="128" autocomplete="current-password" required></label><p id="authError" role="alert"></p><button class="account-button primary" id="authSubmit" type="submit">Đăng nhập</button><button class="text-button" id="authSwitch" type="button">Chưa có tài khoản? Tạo tài khoản</button><button class="text-button" id="authClose" type="button">Đóng</button></form></section>\n      <section class="chat-area" id="chatArea">
-        <div class="welcome" id="welcome">
-          <div class="hero-mark">L</div>
-          <p class="eyebrow">LINH TÊ AI · V0.1</p>
-          <h1>Xin chào. Tôi có thể giúp gì?</h1>
-          <p class="welcome-sub">Trợ lý AI chạy trên Cloudflare Workers AI. Mỗi lượt chat tiêu hao sao.</p>
-          <div class="suggestions">
-            <button data-prompt="Giải thích cấu trúc một dự án Node.js.">Giải thích cấu trúc dự án</button>
-            <button data-prompt="Viết một hàm JavaScript có kiểm tra lỗi.">Viết code JavaScript</button>
-            <button data-prompt="Hướng dẫn cách phân tích một file ZIP an toàn.">Phân tích file an toàn</button>
-          </div>
-        </div>
-        <div class="messages" id="messages" aria-live="polite"></div>
-      </section>
-
-      <section class="composer-wrap">
-        <div class="file-panel" id="filePanel" hidden>
-          <div><strong>Phân tích tệp ZIP</strong><small>Chỉ liệt kê và kiểm tra đường dẫn; chưa giải nén hoặc chạy file.</small></div>
-          <input type="file" id="zipInput" accept=".zip,application/zip">
-          <button id="inspectZip">Kiểm tra ZIP</button>
-          <button class="icon-button" id="closeFiles" aria-label="Đóng">×</button>
-        </div>
-        <form class="composer" id="chatForm">
-          <textarea id="prompt" rows="1" placeholder="Nhắn tin cho Linh Tê AI…" required></textarea>
-          <div class="composer-footer"><span>AI có thể trả lời chưa chính xác. Hãy kiểm tra code trước khi dùng.</span><button class="send-button" id="sendButton" type="submit">↑</button></div>
-        </form>
-        <p class="footnote">Linh Tê AI · Cloudflare Workers AI · 1 sao / lượt chat</p>
-      </section>
-    </main>
-  </div>
-  <script src="/app.js" type="module"></script>
-</body>
-</html>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="brand-mark">L</div><div><strong>Linh Tê AI</strong><small>AI workspace</small></div><button class="mobile-close" id="closeMenu" aria-label="Đóng menu">×</button></div>
+    <button class="new-chat" id="newChat"><span>＋</span> Cuộc trò chuyện mới</button>
+    <div class="side-label">KHÔNG GIAN</div>
+    <button class="side-item active" id="chatNav"><span>◈</span> Trò chuyện</button>
+    <button class="side-item" id="rewardsNav"><span>✧</span> Kiếm sao <span class="nav-pill">+ Sao</span></button>
+    <button class="side-item" id="openFiles"><span>▤</span> Phân tích tệp ZIP</button>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-note"><span class="status-dot"></span><span id="connection">Đang kết nối Cloud AI…</span></div>
+    <div class="sidebar-profile"><div class="profile-avatar">L</div><div class="profile-meta"><strong id="sideUsername">Khách</strong><small id="sidePlan">Đăng nhập để đồng bộ</small></div><button id="sideAccount" aria-label="Tài khoản">•••</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <button class="mobile-menu" id="menuButton" aria-label="Mở menu">☰</button>
+      <div class="topbar-title">Linh Tê AI <span class="model-badge">● Cloud AI</span></div>
+      <div class="topbar-actions"><select id="modelSelect" aria-label="Chọn model"><option value="">Đang tải model…</option></select><span class="star-balance" id="starBalance">✧ —</span><button id="loginButton" class="account-button">Đăng nhập</button><button id="registerButton" class="account-button primary">Đăng ký</button><button id="logoutButton" class="account-button" hidden>Thoát</button></div>
+    </header>
+    <section class="auth-card" id="authCard" hidden><form id="authForm"><button class="modal-close" id="authClose" type="button">×</button><div class="modal-mark">L</div><h2 id="authTitle">Chào mừng trở lại</h2><p class="modal-subtitle">Đăng nhập để tiếp tục sử dụng Linh Tê AI.</p><label>Tên tài khoản<input id="authUsername" minlength="3" maxlength="20" autocomplete="username" placeholder="Tên tài khoản" required></label><label>Mật khẩu<input id="authPassword" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Ít nhất 8 ký tự" required></label><p id="authError" role="alert"></p><button class="account-button primary full" id="authSubmit" type="submit">Đăng nhập</button><button class="text-button" id="authSwitch" type="button">Chưa có tài khoản? Tạo tài khoản</button></form></section>
+    <section class="reward-layer" id="rewardLayer" hidden><div class="reward-panel"><div class="panel-head"><div><span class="eyebrow">LINH TÊ REWARDS</span><h2>Kiếm thêm sao</h2><p>Hoàn thành nhiệm vụ và gửi minh chứng để nhận sao.</p></div><button id="closeRewards" class="modal-close">×</button></div><div class="reward-summary"><span>Ví sao hiện tại</span><strong id="rewardBalance">✧ —</strong></div><div id="rewardList" class="reward-list"><p class="muted">Đang tải nhiệm vụ…</p></div><div class="referral-box"><div><strong>Mã giới thiệu của bạn</strong><p>Nhận 10 sao khi người được mời đăng ký và chat thành công lần đầu.</p></div><div class="referral-code"><code id="referralCode">—</code><button id="copyReferral">Sao chép</button></div></div><form id="claimForm" class="claim-form" hidden><h3>Gửi minh chứng</h3><input type="hidden" id="claimTaskId"><textarea id="claimEvidence" rows="3" placeholder="Dán liên kết hoặc mô tả minh chứng..." required></textarea><button class="account-button primary full" type="submit">Gửi để xác minh</button><p id="claimMessage"></p></form></div></section>
+    <section class="chat-area" id="chatArea">
+      <div class="welcome" id="welcome"><div class="hero-mark">L</div><p class="eyebrow">LINH TÊ AI</p><h1>Bạn muốn làm gì hôm nay?</h1><p class="welcome-sub">Một không gian AI để suy nghĩ, sáng tạo và giải quyết công việc.</p><div class="suggestions"><button data-prompt="Giải thích cấu trúc một dự án Node.js."><span>⌘</span><strong>Phát triển phần mềm</strong><small>Phân tích và viết code</small></button><button data-prompt="Lập kế hoạch học một kỹ năng mới trong 30 ngày."><span>◷</span><strong>Lập kế hoạch</strong><small>Chia nhỏ mục tiêu</small></button><button data-prompt="Hướng dẫn cách phân tích một file ZIP an toàn."><span>▤</span><strong>Phân tích tệp</strong><small>Kiểm tra cấu trúc file</small></button></div></div>
+      <div class="messages" id="messages" aria-live="polite"></div>
+    </section>
+    <section class="composer-wrap"><div class="file-panel" id="filePanel" hidden><div><strong>Phân tích tệp ZIP</strong><small>Chức năng kiểm tra cấu trúc ZIP sẽ được bật trong bản cập nhật tiếp theo.</small></div><button class="icon-button" id="closeFiles">×</button></div><form class="composer" id="chatForm"><textarea id="prompt" rows="1" placeholder="Nhắn tin cho Linh Tê AI…" required></textarea><div class="composer-footer"><span id="composerHint">Đăng nhập để bắt đầu trò chuyện · 1 sao / lượt</span><button class="send-button" id="sendButton" type="submit" aria-label="Gửi tin nhắn">↑</button></div></form><p class="footnote">Linh Tê AI có thể mắc lỗi. Hãy kiểm tra thông tin quan trọng.</p></section>
+  </main>
+</div><script src="/app.js" type="module"></script>
+</body></html>
