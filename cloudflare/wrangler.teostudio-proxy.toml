@@ -1,0 +1,4 @@
+name = "linh-te-ai-teostudio-proxy"
+main = "cloudflare/openai-compat-proxy.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
