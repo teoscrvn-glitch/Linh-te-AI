@@ -1,71 +1,167 @@
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
+const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const COOKIE = "ltai_session";
+const SESSION_DAYS = 30;
+const STARTER_STARS = 10;
+const CHAT_COST = 1;
 
 function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
-  });
+  return new Response(JSON.stringify(data), { status, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    ...headers
+  }});
 }
-function bearer(value) { return value ? `Bearer ${value}` : ""; }
-
-async function ollamaFetch(env, path, init = {}) {
-  if (!env.OLLAMA_BASE_URL) throw new Error("OLLAMA_BASE_URL_NOT_CONFIGURED");
-  const url = new URL(path, env.OLLAMA_BASE_URL);
-  const headers = new Headers(init.headers || {});
-  if (env.CF_ACCESS_CLIENT_ID) headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);
-  if (env.CF_ACCESS_CLIENT_SECRET) headers.set("CF-Access-Client-Secret", env.CF_ACCESS_CLIENT_SECRET);
-  if (env.OLLAMA_PROXY_TOKEN) headers.set("Authorization", bearer(env.OLLAMA_PROXY_TOKEN));
-  return fetch(url, { ...init, headers, signal: init.signal || AbortSignal.timeout(180000) });
+function randomHex(bytes = 24) {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...data].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function passwordHash(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 120000, hash: "SHA-256" }, material, 256);
+  return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function cookie(request) {
+  const raw = request.headers.get("cookie") || "";
+  const part = raw.split(";").map(v => v.trim()).find(v => v.startsWith(COOKIE + "="));
+  return part ? decodeURIComponent(part.slice(COOKIE.length + 1)) : "";
+}
+function sessionCookie(token, maxAge = SESSION_DAYS * 86400) {
+  return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+function validOrigin(request) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+async function currentUser(request, env) {
+  const token = cookie(request);
+  if (!token || !env.DB) return null;
+  const tokenHash = await sha256(token);
+  return env.DB.prepare(`SELECT u.id,u.username,u.stars,u.referral_code FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at > unixepoch()`).bind(tokenHash).first();
+}
+async function createSession(userId, env) {
+  const token = randomHex(32);
+  await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)")
+    .bind(await sha256(token), userId, Math.floor(Date.now()/1000) + SESSION_DAYS*86400).run();
+  return token;
+}
+async function wallet(user, env) {
+  const rows = await env.DB.prepare("SELECT id,kind,amount,note,created_at FROM star_ledger WHERE user_id=? ORDER BY id DESC LIMIT 20").bind(user.id).all();
+  return { user: { id:user.id, username:user.username, stars:user.stars, referralCode:user.referral_code }, transactions: rows.results || [] };
+}
+async function register(request, env) {
+  const body = await request.json();
+  const username = String(body.username || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return json({error:"Tên tài khoản phải có 3–20 ký tự, chỉ gồm chữ thường, số và _."},400);
+  if (password.length < 8 || password.length > 128) return json({error:"Mật khẩu phải dài từ 8 đến 128 ký tự."},400);
+  const exists = await env.DB.prepare("SELECT id FROM users WHERE username=?").bind(username).first();
+  if (exists) return json({error:"Tên tài khoản đã được sử dụng."},409);
+  const id = randomHex(16), salt = randomHex(16), code = randomHex(5).toUpperCase();
+  const hash = await passwordHash(password, salt);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users (id,username,password_hash,password_salt,stars,referral_code) VALUES (?,?,?,?,?,?)").bind(id,username,hash,salt,STARTER_STARS,code),
+      env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,'Sao khởi tạo tài khoản')").bind(id,STARTER_STARS)
+    ]);
+  } catch { return json({error:"Không thể tạo tài khoản. Tên tài khoản có thể đã tồn tại."},409); }
+  const token = await createSession(id,env);
+  const user = await env.DB.prepare("SELECT id,username,stars,referral_code FROM users WHERE id=?").bind(id).first();
+  return json({ok:true,...await wallet(user,env)},201,{"set-cookie":sessionCookie(token)});
+}
+async function login(request, env) {
+  const body = await request.json();
+  const username = String(body.username || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  const user = await env.DB.prepare("SELECT id,username,password_hash,password_salt,stars,referral_code FROM users WHERE username=?").bind(username).first();
+  if (!user || await passwordHash(password,user.password_salt) !== user.password_hash) return json({error:"Tên tài khoản hoặc mật khẩu không đúng."},401);
+  const token = await createSession(user.id,env);
+  return json({ok:true,...await wallet(user,env)},200,{"set-cookie":sessionCookie(token)});
+}
+async function claimReferral(user, body, env) {
+  const code = String(body.code || "").trim().toUpperCase();
+  if (!/^[A-F0-9]{10}$/.test(code)) return json({error:"Mã giới thiệu không hợp lệ."},400);
+  const referrer = await env.DB.prepare("SELECT id FROM users WHERE referral_code=?").bind(code).first();
+  if (!referrer || referrer.id === user.id) return json({error:"Không thể dùng mã này."},400);
+  const already = await env.DB.prepare("SELECT id FROM referrals WHERE invited_user_id=?").bind(user.id).first();
+  if (already) return json({error:"Tài khoản đã sử dụng mã giới thiệu."},409);
+  await env.DB.prepare("INSERT INTO referrals (referrer_user_id,invited_user_id,status) VALUES (?,?, 'pending')").bind(referrer.id,user.id).run();
+  return json({ok:true,message:"Đã ghi nhận mã giới thiệu. Thưởng sẽ được cộng khi tài khoản hoàn thành lượt chat đầu tiên."});
+}
+async function chat(request, env, user) {
+  const body = await request.json();
+  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 30) return json({error:"messages phải có từ 1 đến 30 phần tử."},400);
+  const messages = body.messages.map(item => ({
+    role: ["system","user","assistant"].includes(item?.role) ? item.role : "user",
+    content: String(item?.content || "").slice(0,12000)
+  })).filter(m => m.content);
+  if (!messages.length || !messages.some(m => m.role === "user")) return json({error:"Tin nhắn người dùng không hợp lệ."},400);
+  const debit = await env.DB.prepare("UPDATE users SET stars=stars-? WHERE id=? AND stars>=? RETURNING stars").bind(CHAT_COST,user.id,CHAT_COST).first();
+  if (!debit) return json({error:"Bạn không đủ sao để chat.",code:"INSUFFICIENT_STARS"},402);
+  await env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'debit',?,'Sử dụng AI chat')").bind(user.id,-CHAT_COST).run();
+  const model = String(body.model || DEFAULT_MODEL);
+  const allowedModels = (env.AI_MODELS || DEFAULT_MODEL).split(",").map(v=>v.trim()).filter(Boolean);
+  if (!allowedModels.includes(model)) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),
+      env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,'Hoàn sao do model không hợp lệ')").bind(user.id,CHAT_COST)
+    ]);
+    return json({error:"Model không được bật trên hệ thống."},400);
+  }
+  try {
+    if (!env.AI) throw new Error("Workers AI binding AI chưa được cấu hình.");
+    const result = await env.AI.run(model,{messages,max_tokens:1200});
+    const content = result?.response || result?.choices?.[0]?.message?.content || result?.output_text || "";
+    if (!content) throw new Error("Model không trả về nội dung.");
+    const fresh = await env.DB.prepare("SELECT stars FROM users WHERE id=?").bind(user.id).first();
+    const referral = await env.DB.prepare("SELECT referrer_user_id FROM referrals WHERE invited_user_id=? AND status='pending'").bind(user.id).first();
+    if (referral) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE referrals SET status='qualified',qualified_at=unixepoch() WHERE invited_user_id=? AND status='pending'").bind(user.id),
+        env.DB.prepare("UPDATE users SET stars=stars+10 WHERE id=?").bind(referral.referrer_user_id),
+        env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',10,'Thưởng giới thiệu người dùng mới')").bind(referral.referrer_user_id)
+      ]);
+    }
+    return json({message:{role:"assistant",content},model,stars: fresh?.stars ?? debit.stars});
+  } catch (error) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),
+      env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,'Hoàn sao do lỗi AI')").bind(user.id,CHAT_COST)
+    ]);
+    return json({error:"Yêu cầu AI thất bại; sao đã được hoàn lại.",detail:error.message},502);
+  }
+}
 export default {
-  async fetch(request, env) {
+  async fetch(request,env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "linh-te-ai-edge", version: VERSION, runtime: "cloudflare-workers" });
-    }
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: {
-      "access-control-allow-origin": url.origin,
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type",
-      "vary": "Origin"
-    }});
+    if (!validOrigin(request)) return json({error:"Origin không hợp lệ."},403);
+    if (request.method === "OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":url.origin,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"}});
+    if (url.pathname === "/api/health" && request.method === "GET") return json({ok:true,service:"linh-te-ai-edge",version:VERSION,runtime:"cloudflare-workers",provider:"cloudflare-workers-ai"});
     if (url.pathname === "/api/models" && request.method === "GET") {
-      try {
-        const upstream = await ollamaFetch(env, "/api/tags", { method: "GET", signal: AbortSignal.timeout(15000) });
-        const data = await upstream.json();
-        if (!upstream.ok) return json({ error: data.error || "Ollama request failed" }, upstream.status);
-        return json({ models: data.models || [], defaultModel: env.OLLAMA_MODEL || "qwen2.5-coder:7b" });
-      } catch (error) {
-        return json({ error: "Cannot reach the configured Ollama endpoint", detail: error.message }, 503);
-      }
+      const models=(env.AI_MODELS || DEFAULT_MODEL).split(",").map(v=>v.trim()).filter(Boolean);
+      return json({models:models.map(name=>({name})),defaultModel:models[0],provider:"Cloudflare Workers AI"});
     }
-    if (url.pathname === "/api/chat" && request.method === "POST") {
-      let body;
-      try { body = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
-      if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 50) {
-        return json({ error: "messages must be an array containing 1 to 50 messages" }, 400);
+    if (!env.DB) return json({error:"D1 binding DB chưa được cấu hình."},503);
+    try {
+      if (url.pathname === "/api/auth/register" && request.method === "POST") return await register(request,env);
+      if (url.pathname === "/api/auth/login" && request.method === "POST") return await login(request,env);
+      if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+        const token=cookie(request); if(token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
+        return json({ok:true},200,{"set-cookie":sessionCookie("",0)});
       }
-      const messages = body.messages.map(item => ({
-        role: ["system", "user", "assistant"].includes(item?.role) ? item.role : "user",
-        content: String(item?.content || "").slice(0, 20000)
-      }));
-      const model = String(body.model || env.OLLAMA_MODEL || "qwen2.5-coder:7b").slice(0, 120);
-      try {
-        const upstream = await ollamaFetch(env, "/api/chat", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model, messages, stream: false }),
-          signal: AbortSignal.timeout(180000)
-        });
-        const data = await upstream.json();
-        if (!upstream.ok) return json({ error: data.error || "Ollama request failed" }, upstream.status);
-        return json({ message: data.message, model, done: data.done });
-      } catch (error) {
-        return json({ error: "AI request failed", detail: error.message }, 502);
-      }
-    }
+      const user=await currentUser(request,env);
+      if (url.pathname === "/api/auth/me" && request.method === "GET") return user ? json({ok:true,...await wallet(user,env)}) : json({user:null},200);
+      if (!user) return json({error:"Vui lòng đăng nhập để tiếp tục.",code:"AUTH_REQUIRED"},401);
+      if (url.pathname === "/api/wallet" && request.method === "GET") return json(await wallet(user,env));
+      if (url.pathname === "/api/rewards/referral" && request.method === "POST") return await claimReferral(user,await request.json(),env);
+      if (url.pathname === "/api/chat" && request.method === "POST") return await chat(request,env,user);
+    } catch(error) { return json({error:"Lỗi máy chủ.",detail:error.message},500); }
     if (env.ASSETS) return env.ASSETS.fetch(request);
-    return json({ error: "Not found" }, 404);
+    return json({error:"Not found"},404);
   }
 };
