@@ -31,3 +31,28 @@ CREATE TABLE IF NOT EXISTS referrals (
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   qualified_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS reward_tasks (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  reward_stars INTEGER NOT NULL CHECK(reward_stars > 0),
+  task_type TEXT NOT NULL CHECK(task_type IN ('community','shortlink','review')),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS reward_claims (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES reward_tasks(id),
+  evidence TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  reviewed_at INTEGER,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE(user_id,task_id)
+);
+CREATE INDEX IF NOT EXISTS reward_claims_status_idx ON reward_claims(status,created_at);
+INSERT OR IGNORE INTO reward_tasks (id,title,description,reward_stars,task_type) VALUES
+('community-box','Tham gia cộng đồng','Tham gia Box cộng đồng Linh Tê AI, gửi liên kết hoặc ảnh xác minh để quản trị viên kiểm tra.',20,'community'),
+('shortlink-visit','Hoàn thành nhiệm vụ link','Hoàn thành link nhiệm vụ do hệ thống cung cấp. Phần thưởng chỉ được cộng sau khi xác minh.',5,'shortlink'),
+('honest-review','Đánh giá trải nghiệm','Gửi đánh giá trung thực về trải nghiệm sử dụng. Không bắt buộc phải đánh giá 5 sao.',5,'review');
