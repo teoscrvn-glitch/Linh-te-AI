@@ -3,6 +3,18 @@ main = "cloudflare/worker.js"
 compatibility_date = "2026-12-06"
 workers_dev = true
 
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "linh-te-ai-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+AI_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
 [assets]
 directory = "./web"
 binding = "ASSETS"
