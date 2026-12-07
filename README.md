@@ -1,30 +1,46 @@
 # Linh Tê AI
 
-Linh Tê AI is a cloud-hosted AI workspace built on Cloudflare Workers, Workers AI and D1.
+A cloud-first Vietnamese AI workspace built with Cloudflare Workers, Workers AI and D1.
 
-## Current MVP
-- Responsive Vietnamese chat interface.
-- Cloudflare Workers AI inference (no Ollama server required).
-- Account registration and login.
-- D1-backed star wallet and transaction ledger.
-- 10 starter stars for a new account.
-- 1 star per successful chat request.
-- Referral code support: the inviter earns 10 stars after the invited account completes its first successful chat.
-- Secure, HTTP-only session cookies and hashed passwords.
+## Implemented foundation
+- Responsive ChatGPT-inspired dark chat UI, mobile-first.
+- Cloudflare Workers AI inference; no Ollama or personal VPS required.
+- Username/password registration and login with HTTP-only session cookies.
+- D1 star wallet, transaction ledger, starter stars and referral rewards.
+- Manual-review reward tasks for community participation, shortlinks and honest feedback.
+- Admin claim review at `/admin.html` using the `ADMIN_KEY` Worker secret.
+- Per-account preference and memory APIs.
+- Slash commands: `/help`, `/style`, `/learn`, `/memory`, `/skill`.
+- Instruction-only Skill inspection/install/load/unload endpoints with content hash, basic risk scanning and audit logs.
+- D1 schemas for conversations, messages, Skills, audit and usage.
 
-## Cloudflare setup
-Read [Cloudflare AI + Economy Setup](docs/CLOUDFLARE_ECONOMY_SETUP.md) before deploying. You must create a D1 database and replace the placeholder database ID in `wrangler.toml`, then apply the SQL migration.
+## Cloudflare resources
+- Worker name: `linh-te-ai`
+- Workers AI binding: `AI`
+- D1 binding: `DB`, database name `linh-te-ai-db`
+- Static assets: `./web`
 
-The configured default model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Model access, quotas and billing depend on the Cloudflare account and model availability.
+See [Cloudflare setup](docs/CLOUDFLARE_ECONOMY_SETUP.md). Create the D1 database, replace the placeholder database ID in `wrangler.toml`, and apply migrations `0001_init.sql` and `0002_product_core.sql`.
 
-## Economy roadmap
-Community membership, verified shortlink rewards, review tasks and paid star packages are not enabled yet. They must be integrated with trusted provider callbacks or payment verification. The browser must never be allowed to award itself stars.
+## Model
+Default model: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Availability and quotas depend on Cloudflare account settings. The inference provider is intentionally Workers AI for the current MVP, although the product specification also describes RunPod Serverless or equivalent GPU cloud as an alternative architecture.
 
-## Security notes
-- Never commit passwords, API keys, payment secrets or Cloudflare tokens.
-- Keep D1 as the authoritative source for balances and ledger entries.
-- Add abuse prevention, rate limits, monitoring and payment reconciliation before opening the service widely.
-- The initial chat price is a placeholder. Measure actual inference costs and adjust before public launch.
+## Star economy
+- New account: 10 starter stars.
+- Successful chat: 1 star (placeholder price; benchmark actual inference cost before public launch).
+- Referral: 10 stars after the invited account's first successful chat.
+- Task rewards: admin-reviewed. The review task rewards honest feedback, not necessarily a positive rating.
+- Purchases and automatic shortlink/community callbacks are not integrated yet.
+
+## Important implementation boundaries
+- Skill support currently stores small instruction-only SKILL.md text in D1. It does not execute scripts. GitHub/ZIP ingestion, R2 storage, sandboxing and full version/update workflow remain future work.
+- Streaming responses, persistent chat UI/history, automatic style learning proposals, full memory settings UI, rate limiting and payment integration remain to be completed.
+- The basic Skill scanner is heuristic, not a security certification.
+- Do not commit passwords, API keys, payment secrets or Cloudflare tokens.
+- Never grant stars based only on client-side events.
+
+## Product specification
+See [Linh Tê AI specification and roadmap](docs/Linh-Te-AI-Specification-and-Roadmap.md).
 
 ## License
 MIT — see [LICENSE](LICENSE).
