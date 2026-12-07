@@ -1,3 +1,4 @@
+import { handleProductCore, runSlashCommand } from "./product-core.js";
 const VERSION = "0.3.0";
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const COOKIE = "ltai_session";
@@ -202,6 +203,8 @@ export default {
       if (url.pathname === "/api/auth/me" && request.method === "GET") return user ? json({ok:true,...await wallet(user,env)}) : json({user:null},200);
       if (!user) return json({error:"Vui lòng đăng nhập để tiếp tục.",code:"AUTH_REQUIRED"},401);
       if (url.pathname === "/api/wallet" && request.method === "GET") return json(await wallet(user,env));
+      const productCore = await handleProductCore(request,url,user,env);
+      if (productCore) return productCore;
       if (url.pathname === "/api/rewards/tasks" && request.method === "GET") {
         const rows=await env.DB.prepare("SELECT id,title,description,reward_stars,task_type FROM reward_tasks WHERE active=1 ORDER BY reward_stars DESC").all();
         const claims=await env.DB.prepare("SELECT task_id,status FROM reward_claims WHERE user_id=?").bind(user.id).all();
