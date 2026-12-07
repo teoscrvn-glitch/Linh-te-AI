@@ -42,6 +42,6 @@ export async function handleClaudeMcp(request,env){
  if(body.method==="tools/list")return rpc(id,{tools});
  if(body.method==="tools/call"){try{return rpc(id,await invoke(body.params?.name,body.params?.arguments||{},env))}catch(e){return rpc(id,{isError:true,content:[{type:"text",text:e.message||"Tool failed"}]})}}
  return fail(id,-32601,"Method not found");
-}};
+}
 
 export default {fetch:handleClaudeMcp};
