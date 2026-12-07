@@ -1,33 +1,32 @@
 # Connect Linh Te AI to Claude through MCP
 
-This is a separate remote MCP Worker. It exposes Linh Te AI's Cloudflare Workers AI model to Claude as MCP tools.
+The main Linh Te AI Worker exposes a remote MCP endpoint at `/mcp`. This means the app and MCP tools can share one Cloudflare Worker deployment.
 
-## Deploy
-1. Create a separate Cloudflare Worker named `linh-te-ai-claude-mcp`.
-2. Deploy with `cloudflare/wrangler.claude-mcp.toml`.
-3. Ensure the Worker has the Workers AI binding named `AI`.
-4. Set a long random secret as Worker secret `MCP_ACCESS_TOKEN`. Do not commit it or paste it into public chats.
-5. Endpoint: `https://linh-te-ai-claude-mcp.<your-account>.workers.dev/mcp`.
+## Deploy the main Worker
+1. Deploy the main app from the repository using the root `wrangler.toml`.
+2. Ensure the Workers AI binding `AI` is enabled (already declared in `wrangler.toml`).
+3. Set a long random value as the encrypted Worker secret `MCP_ACCESS_TOKEN` in Cloudflare Dashboard -> Workers & Pages -> linh-te-ai -> Settings -> Variables and Secrets.
+4. MCP endpoint: `https://linh-te-ai.<your-account>.workers.dev/mcp` (use the actual workers.dev hostname shown by Cloudflare).
 
-This Worker is not deployed by the main app's `wrangler.toml`. Deploy it separately.
+The endpoint requires `Authorization: Bearer <MCP_ACCESS_TOKEN>`. Never commit the token or paste it into a public chat.
 
 ## Claude Code
-Run in a terminal:
+Run in a terminal on the machine where Claude Code is installed:
 ```bash
-claude mcp add --transport http linh-te-ai https://linh-te-ai-claude-mcp.<your-account>.workers.dev/mcp --header "Authorization: Bearer YOUR_MCP_ACCESS_TOKEN"
+claude mcp add --transport http linh-te-ai https://linh-te-ai.<your-account>.workers.dev/mcp --header "Authorization: Bearer YOUR_MCP_ACCESS_TOKEN"
 claude mcp list
 ```
-Use the real Worker URL and token locally. Never put the token in a GitHub file.
+Replace the hostname and token locally. Do not include the real token in a shared command screenshot.
 
 ## Claude web / desktop
-If your Claude account offers custom remote connectors, open Settings -> Connectors (or Customize -> Connectors), add a custom connector with the remote MCP URL and complete the authentication flow if prompted. If the UI only accepts OAuth and does not support static Bearer headers, this simple token-protected Worker cannot be added there directly; use Claude Code or implement OAuth for the remote MCP server.
+If the Claude account exposes custom remote connectors, go to Settings -> Connectors (or Customize -> Connectors), add a custom connector using the MCP URL, and complete authentication. If the connector UI requires OAuth and does not accept a static Bearer token, this implementation cannot connect there directly; use Claude Code or add OAuth support to the Worker.
 
-## Available tools
-- `linh_te_ai_health`
-- `linh_te_ai_models`
-- `linh_te_ai_chat`
+## Available MCP tools
+- `linh_te_ai_health`: check the service and Workers AI binding.
+- `linh_te_ai_models`: list enabled models.
+- `linh_te_ai_chat`: send a prompt to Linh Te AI on Workers AI and return the answer.
 
-The MCP tools call Cloudflare Workers AI. They do not make Claude use Linh Te AI as its underlying model: Claude remains the model, and Linh Te AI is an external tool Claude can call. To use Linh Te AI inside your own app, call the main app's `/api/chat` endpoint instead.
+Important: this makes Linh Te AI an external tool available to Claude. It does not replace Claude's underlying model with Linh Te AI. The tool does not access private customer conversations or send messages to Telegram, Messenger, Zalo, Discord or TikTok.
 
-## Security and scope
-The MCP server only exposes text generation and model health/listing. It has no shell, database admin, social inbox access, or customer-message sending tools. Add those later only with tenant-scoped authentication, audit logs, explicit approvals for side effects and per-user permissions.
+## Security scope
+The MCP server has no shell, D1 admin, arbitrary file access or social-message sending tools. Keep it limited until tenant-scoped authorization, audit logs, explicit side-effect approvals and per-user permissions are implemented.
