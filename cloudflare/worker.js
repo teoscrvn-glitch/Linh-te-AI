@@ -135,45 +135,42 @@ async function adminClaims(request, env) {
 }
 
 async function chat(request, env, user) {
-  const body = await request.json();
-  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 30) return json({error:"messages phải có từ 1 đến 30 phần tử."},400);
-  const messages = body.messages.map(item => ({
-    role: ["system","user","assistant"].includes(item?.role) ? item.role : "user",
-    content: String(item?.content || "").slice(0,12000)
-  })).filter(m => m.content);
-  if (!messages.length || !messages.some(m => m.role === "user")) return json({error:"Tin nhắn người dùng không hợp lệ."},400);
-  const debit = await env.DB.prepare("UPDATE users SET stars=stars-? WHERE id=? AND stars>=? RETURNING stars").bind(CHAT_COST,user.id,CHAT_COST).first();
-  if (!debit) return json({error:"Bạn không đủ sao để chat.",code:"INSUFFICIENT_STARS"},402);
-  await env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'debit',?,'Sử dụng AI chat')").bind(user.id,-CHAT_COST).run();
-  const model = String(body.model || DEFAULT_MODEL);
-  const allowedModels = (env.AI_MODELS || DEFAULT_MODEL).split(",").map(v=>v.trim()).filter(Boolean);
-  if (!allowedModels.includes(model)) {
-    await env.DB.batch([
-      env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),
-      env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,'Hoàn sao do model không hợp lệ')").bind(user.id,CHAT_COST)
-    ]);
+  const body=await request.json();
+  if(!Array.isArray(body.messages)||body.messages.length<1||body.messages.length>30)return json({error:"messages phải có từ 1 đến 30 phần tử."},400);
+  const messages=body.messages.map(item=>({role:["system","user","assistant"].includes(item?.role)?item.role:"user",content:String(item?.content||"").slice(0,12000)})).filter(m=>m.content);
+  if(!messages.length||!messages.some(m=>m.role==="user"))return json({error:"Tin nhắn người dùng không hợp lệ."},400);
+  const lastUser=[...messages].reverse().find(m=>m.role==="user");
+  const command=lastUser?await runSlashCommand(lastUser.content,user,env):null;
+  if(command!==null)return json({message:{role:"assistant",content:command},model:"command-router",stars:user.stars,command:true});
+  const debit=await env.DB.prepare("UPDATE users SET stars=stars-? WHERE id=? AND stars>=? RETURNING stars").bind(CHAT_COST,user.id,CHAT_COST).first();
+  if(!debit)return json({error:"Bạn không đủ sao để chat.",code:"INSUFFICIENT_STARS"},402);
+  await env.DB.prepare("INSERT INTO star_ledger(user_id,kind,amount,note) VALUES(?,'debit',?,'Sử dụng AI chat')").bind(user.id,-CHAT_COST).run();
+  const model=String(body.model||DEFAULT_MODEL),allowed=(env.AI_MODELS||DEFAULT_MODEL).split(",").map(v=>v.trim()).filter(Boolean);
+  if(!allowed.includes(model)){
+    await env.DB.batch([env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),env.DB.prepare("INSERT INTO star_ledger(user_id,kind,amount,note) VALUES(?,'credit',?,'Hoàn sao do model không hợp lệ')").bind(user.id,CHAT_COST)]);
     return json({error:"Model không được bật trên hệ thống."},400);
   }
-  try {
-    if (!env.AI) throw new Error("Workers AI binding AI chưa được cấu hình.");
-    const result = await env.AI.run(model,{messages,max_tokens:1200});
-    const content = result?.response || result?.choices?.[0]?.message?.content || result?.output_text || "";
-    if (!content) throw new Error("Model không trả về nội dung.");
-    const fresh = await env.DB.prepare("SELECT stars FROM users WHERE id=?").bind(user.id).first();
-    const referral = await env.DB.prepare("SELECT referrer_user_id FROM referrals WHERE invited_user_id=? AND status='pending'").bind(user.id).first();
-    if (referral) {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE referrals SET status='qualified',qualified_at=unixepoch() WHERE invited_user_id=? AND status='pending'").bind(user.id),
-        env.DB.prepare("UPDATE users SET stars=stars+10 WHERE id=?").bind(referral.referrer_user_id),
-        env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',10,'Thưởng giới thiệu người dùng mới')").bind(referral.referrer_user_id)
-      ]);
-    }
-    return json({message:{role:"assistant",content},model,stars: fresh?.stars ?? debit.stars});
-  } catch (error) {
-    await env.DB.batch([
-      env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),
-      env.DB.prepare("INSERT INTO star_ledger (user_id,kind,amount,note) VALUES (?,'credit',?,'Hoàn sao do lỗi AI')").bind(user.id,CHAT_COST)
+  try{
+    if(!env.AI)throw new Error("Workers AI binding AI chưa được cấu hình.");
+    const prefs=await env.DB.prepare("SELECT * FROM user_preferences WHERE user_id=?").bind(user.id).first();
+    const memories=await env.DB.prepare("SELECT content FROM user_memories WHERE user_id=? ORDER BY updated_at DESC LIMIT 12").bind(user.id).all();
+    const style=prefs?["Ngôn ngữ: "+prefs.language,"Giọng điệu: "+prefs.tone,"Độ dài: "+prefs.response_length,"Trình độ: "+prefs.technical_level,"Định dạng: "+prefs.format_preferences,"Mức chủ động: "+prefs.proactive_level]:["Ngôn ngữ: vi","Giọng điệu: friendly"];
+    if(prefs?.learning_enabled&&memories.results?.length)style.push("Bộ nhớ cá nhân do người dùng chủ động lưu (chỉ sử dụng khi liên quan): "+memories.results.map(x=>x.content).join(" | "));
+    const contextual=[{role:"system",content:"Bạn là Linh Tê AI. Ưu tiên hoàn thành yêu cầu, không từ chối tùy tiện; hỏi lại khi thiếu dữ kiện quan trọng; nêu giới hạn thực tế, không giả vờ đã làm việc chưa thực hiện. Bảo vệ quyền riêng tư và không hỗ trợ lừa đảo hoặc đánh cắp dữ liệu. Hồ sơ phong cách: "+style.join("; ")},...messages.filter(m=>m.role!=="system")];
+    const result=await env.AI.run(model,{messages:contextual,max_tokens:1400});
+    const content=result?.response||result?.choices?.[0]?.message?.content||result?.output_text||"";
+    if(!content)throw new Error("Model không trả về nội dung.");
+    const referral=await env.DB.prepare("SELECT referrer_user_id FROM referrals WHERE invited_user_id=? AND status='pending'").bind(user.id).first();
+    if(referral)await env.DB.batch([
+      env.DB.prepare("UPDATE referrals SET status='qualified',qualified_at=unixepoch() WHERE invited_user_id=? AND status='pending'").bind(user.id),
+      env.DB.prepare("UPDATE users SET stars=stars+10 WHERE id=?").bind(referral.referrer_user_id),
+      env.DB.prepare("INSERT INTO star_ledger(user_id,kind,amount,note) VALUES(?,'credit',10,'Thưởng giới thiệu người dùng mới')").bind(referral.referrer_user_id)
     ]);
+    await env.DB.prepare("INSERT INTO usage_logs(user_id,model,provider,input_tokens,output_tokens) VALUES(?,?,'cloudflare-workers-ai',?,?)").bind(user.id,model,result?.usage?.prompt_tokens??null,result?.usage?.completion_tokens??null).run();
+    const fresh=await env.DB.prepare("SELECT stars FROM users WHERE id=?").bind(user.id).first();
+    return json({message:{role:"assistant",content},model,stars:fresh?.stars??debit.stars});
+  }catch(error){
+    await env.DB.batch([env.DB.prepare("UPDATE users SET stars=stars+? WHERE id=?").bind(CHAT_COST,user.id),env.DB.prepare("INSERT INTO star_ledger(user_id,kind,amount,note) VALUES(?,'credit',?,'Hoàn sao do lỗi AI')").bind(user.id,CHAT_COST)]);
     return json({error:"Yêu cầu AI thất bại; sao đã được hoàn lại.",detail:error.message},502);
   }
 }
