@@ -39,7 +39,7 @@ Default model: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Availability and quot
 - Do not commit passwords, API keys, payment secrets or Cloudflare tokens.
 - Never grant stars based only on client-side events.
 
-## Product specification
+## Omnichannel customer service\nFive-platform customer service center UI and D1 schema are added for Telegram, Messenger, Zalo OA, Discord and TikTok. See [Omnichannel Customer Service](docs/OMNICHANNEL_CUSTOMER_SERVICE.md). The current release includes channel registry, unified inbox data model, agent handoff state and business knowledge storage APIs/UI. Provider webhook signature verification, OAuth/token onboarding and outbound send adapters are not yet live; channels remain pending until each official integration is implemented and authorized.\n\n## Product specification
 See [Linh Tê AI specification and roadmap](docs/Linh-Te-AI-Specification-and-Roadmap.md).
 
 ## License
