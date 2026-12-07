@@ -18,7 +18,7 @@
 Cloudflare D1 creation guide: https://developers.cloudflare.com/d1/get-started/
 
 ## Apply database migration
-After the database exists and the ID is configured, open D1 → `linh-te-ai-db` → Console and run the complete contents of `migrations/0001_init.sql`.
+After the database exists and the ID is configured, open D1 → `linh-te-ai-db` → Console and run both migration files in order: `migrations/0001_init.sql`, then `migrations/0002_product_core.sql`.
 Alternatively, from a local project checkout run:
 ```bash
 npx wrangler d1 migrations apply linh-te-ai-db --remote
@@ -43,3 +43,12 @@ Open `/admin.html`, sign in to the app with your normal account, enter the same 
 
 ## Not yet connected
 Automatic shortlink callbacks, automatic community membership verification, a real payment provider, purchase packages, abuse/fraud scoring and rate limiting still need provider-specific credentials and integration. Do not grant stars based only on client-side clicks. The current task system is intentionally manual-review until trusted provider callbacks are configured.
+
+## Product core APIs added
+- `GET/PATCH /api/preferences`, `POST /api/preferences/reset`
+- `GET/POST /api/memory`, `DELETE /api/memory/:id`, `POST /api/memory/clear`, `POST /api/memory/export`
+- `GET /api/conversations`, `GET /api/usage`
+- `GET /api/skills`, `POST /api/skills/inspect`, `POST /api/skills/install`, `POST /api/skills/:id/load`, `POST /api/skills/:id/unload`, `DELETE /api/skills/:id`
+- Slash commands are routed before model inference. Supported commands include `/help`, `/style`, `/learn`, `/memory` and basic `/skill list`.
+
+Skill inspection currently accepts pasted SKILL.md content and stores small instruction-only content in D1. It is not a complete security scanner and does not execute scripts. GitHub/ZIP ingestion, R2 storage, skill version management and sandbox execution are future phases.
