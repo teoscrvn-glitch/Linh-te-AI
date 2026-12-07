@@ -1,0 +1,10 @@
+name = "linh-te-ai-claude-mcp"
+main = "cloudflare/claude-mcp-worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+AI_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
