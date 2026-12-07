@@ -32,7 +32,7 @@ export default {async fetch(request,env){
  if(url.pathname!=="/mcp"||request.method!=="POST")return json({error:"POST /mcp required"},404);
  const expected=env.MCP_ACCESS_TOKEN||"";
  const supplied=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"");
- if(!safeEqual(supplied,expected))return json({error:"Unauthorized"},{status:401,headers:{"www-authenticate":"Bearer"}});
+ if(!safeEqual(supplied,expected))return json({error:"Unauthorized"},401,{"www-authenticate":"Bearer"});
  let body;try{body=await request.json()}catch{return fail(null,-32700,"Parse error")}
  if(body?.jsonrpc!=="2.0"||typeof body.method!=="string")return fail(body?.id??null,-32600,"Invalid Request");
  if(body.method==="notifications/initialized"||body.method.startsWith("notifications/"))return new Response(null,{status:202});
