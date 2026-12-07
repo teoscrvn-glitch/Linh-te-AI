@@ -1,5 +1,6 @@
 import { handleProductCore, runSlashCommand } from "./product-core.js";
 import { handleChannels } from "./channel-core.js";
+import { handleClaudeMcp } from "./claude-mcp-worker.js";
 const VERSION = "0.3.0";
 const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const COOKIE = "ltai_session";
@@ -179,6 +180,7 @@ export default {
   async fetch(request,env) {
     const url = new URL(request.url);
     if (!validOrigin(request)) return json({error:"Origin không hợp lệ."},403);
+    if (url.pathname === "/mcp") return await handleClaudeMcp(request,env);
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers:{"access-control-allow-origin":url.origin,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type","vary":"Origin"}});
     if (url.pathname === "/api/health" && request.method === "GET") return json({ok:true,service:"linh-te-ai-edge",version:VERSION,runtime:"cloudflare-workers",provider:"cloudflare-workers-ai"});
     if (url.pathname === "/api/models" && request.method === "GET") {
