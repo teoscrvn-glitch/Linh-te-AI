@@ -109,3 +109,9 @@ $('#saveMemory').addEventListener('click',async()=>{
  try{const r=await fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({content})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#memoryInput').value='';const m=await fetch('/api/memory').then(x=>x.json());renderMemories(m.memories||[]);$('#settingsStatus').textContent='Đã lưu bộ nhớ.'}
  catch(e){$('#settingsStatus').textContent=e.message}finally{b.disabled=false}
 });
+
+$('#useReferralForm').addEventListener('submit',async e=>{
+ e.preventDefault();const code=$('#useReferralCode').value.trim().toUpperCase();const b=e.submitter;b.disabled=true;$('#referralStatus').textContent='Đang xác minh…';
+ try{const r=await fetch('/api/rewards/referral',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#referralStatus').textContent=d.message;$('#useReferralCode').value=''}
+ catch(err){$('#referralStatus').textContent=err.message}finally{b.disabled=false}
+});
