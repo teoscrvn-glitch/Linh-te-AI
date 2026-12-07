@@ -41,6 +41,39 @@ export async function handleProductCore(request,url,user,env){
  if(url.pathname==="/api/usage"&&request.method==="GET"){
   const rows=await db.prepare("SELECT model,provider,input_tokens,output_tokens,estimated_cost,created_at FROM usage_logs WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(user.id).all();return json({usage:rows.results||[]});
  }
+ if(url.pathname==="/api/skills"&&request.method==="GET"){
+  const rows=await db.prepare("SELECT s.id,s.name,s.version,s.source_type,s.source_url,s.status,s.risk_level,s.content_hash,us.enabled FROM skills s LEFT JOIN user_skills us ON us.skill_id=s.id AND us.user_id=? WHERE s.owner_user_id=? OR s.owner_user_id IS NULL ORDER BY s.updated_at DESC").bind(user.id,user.id).all();return json({skills:rows.results||[]});
+ }
+ if(url.pathname==="/api/skills/inspect"&&request.method==="POST"){
+  const b=await request.json(),name=String(b.name||"").trim().slice(0,80),content=String(b.content||"").trim().slice(0,20000);
+  if(!name||!content.includes("name:")||!content.includes("description:"))return json({error:"Skill cần tên và SKILL.md có name, description."},400);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(content)))).map(x=>x.toString(16).padStart(2,"0")).join("");
+  const suspicious=/(process\\.env|BEGIN PRIVATE KEY|api[_-]?key\\s*[:=]|curl\\s+.*\\|\\s*(sh|bash)|ignore all previous instructions)/i.test(content);
+  const id=randomId(),risk=suspicious?"high":"low";
+  await db.prepare("INSERT INTO skills(id,owner_user_id,name,source_type,content,content_hash,status,risk_level) VALUES(?,?,?,'pasted',?,?,?,?)").bind(id,user.id,name,content,hash,"inspected",risk).run();
+  await db.prepare("INSERT INTO skill_audit_logs(user_id,skill_id,action,result) VALUES(?,?, 'inspect',?)").bind(user.id,id,suspicious?"warning":"passed").run();
+  return json({id,name,contentHash:hash,status:"inspected",riskLevel:risk,warning:suspicious?"Phát hiện mẫu nội dung rủi ro; không cài hoặc thực thi Skill này.":"Đã kiểm tra cấu trúc cơ bản. Đây không phải chứng nhận an toàn tuyệt đối."},201);
+ }
+ if(url.pathname==="/api/skills/install"&&request.method==="POST"){
+  const b=await request.json(),id=String(b.id||"");
+  const skill=await db.prepare("SELECT id,status,risk_level FROM skills WHERE id=? AND owner_user_id=?").bind(id,user.id).first();
+  if(!skill||skill.status!=="inspected")return json({error:"Không tìm thấy Skill đã kiểm tra."},404);
+  if(skill.risk_level==="high")return json({error:"Skill có cảnh báo rủi ro, không thể cài."},403);
+  await db.batch([db.prepare("UPDATE skills SET status='installed',updated_at=unixepoch() WHERE id=?").bind(id),db.prepare("INSERT INTO user_skills(user_id,skill_id,enabled,granted_permissions) VALUES(?,?,0,'[]') ON CONFLICT(user_id,skill_id) DO NOTHING").bind(user.id,id),db.prepare("INSERT INTO skill_audit_logs(user_id,skill_id,action,result) VALUES(?,?,'install','success')").bind(user.id,id)]);
+  return json({ok:true,message:"Đã cài Skill ở trạng thái tắt. Bật Skill sau khi xem nội dung và quyền."});
+ }
+ if(url.pathname.startsWith("/api/skills/")&&["POST","DELETE"].includes(request.method)){
+  const parts=url.pathname.split("/").filter(Boolean),id=parts[2],action=parts[3];
+  if(parts.length===3&&request.method==="DELETE"){
+   const own=await db.prepare("SELECT id FROM skills WHERE id=? AND owner_user_id=?").bind(id,user.id).first();if(!own)return json({error:"Không tìm thấy Skill."},404);
+   await db.prepare("DELETE FROM skills WHERE id=? AND owner_user_id=?").bind(id,user.id).run();return json({ok:true});
+  }
+  if(parts.length===4&&["load","unload"].includes(action)){
+   const own=await db.prepare("SELECT id FROM skills WHERE id=? AND (owner_user_id=? OR owner_user_id IS NULL) AND status='installed'").bind(id,user.id).first();if(!own)return json({error:"Skill chưa được cài hoặc không có quyền."},404);
+   const enabled=action==="load"?1:0;await db.prepare("INSERT INTO user_skills(user_id,skill_id,enabled) VALUES(?,?,?) ON CONFLICT(user_id,skill_id) DO UPDATE SET enabled=excluded.enabled").bind(user.id,id,enabled).run();
+   await db.prepare("INSERT INTO skill_audit_logs(user_id,skill_id,action,result) VALUES(?,?,?, 'success')").bind(user.id,id,action).run();return json({ok:true,enabled:!!enabled});
+  }
+ }
  return null;
 }
 export async function runSlashCommand(text,user,env){
