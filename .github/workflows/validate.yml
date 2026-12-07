@@ -1,0 +1,36 @@
+name: Validate Linh Te AI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          set -e
+          find cloudflare server web -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+      - name: Validate SQL migration files exist
+        run: |
+          test -s migrations/0001_init.sql
+          test -s migrations/0002_product_core.sql
+          test -s migrations/0003_customer_service.sql
+      - name: Check required project files
+        run: |
+          test -s wrangler.toml
+          test -s cloudflare/claude-mcp-worker.js
+          test -s cloudflare/wrangler.claude-mcp.toml
+          test -s docs/OMNICHANNEL_CUSTOMER_SERVICE.md
+          test -s docs/CLAUDE_MCP_SETUP.md
