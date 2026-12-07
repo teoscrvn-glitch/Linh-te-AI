@@ -81,3 +81,31 @@ $('#openFiles').addEventListener('click',()=>{$('#filePanel').hidden=false;$('#s
 $('#menuButton').addEventListener('click',()=>$('#sidebar').classList.add('open'));$('#closeMenu').addEventListener('click',()=>$('#sidebar').classList.remove('open'));
 document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{promptEl.value=b.dataset.prompt;promptEl.focus()}));
 loadModels();refreshMe().catch(()=>setAuth(null));
+
+async function openSettings(){
+ if(!state.user){openAuth('login');return}
+ $('#settingsLayer').hidden=false;$('#settingsStatus').textContent='Đang tải cài đặt…';
+ try{
+  const [pr,mr]=await Promise.all([fetch('/api/preferences'),fetch('/api/memory')]);
+  const pd=await pr.json(),md=await mr.json();if(!pr.ok)throw Error(pd.error||'Không tải được cài đặt');
+  const p=pd.preferences||{};$('#prefTone').value=p.tone||'friendly';$('#prefLength').value=p.response_length||'balanced';$('#prefLevel').value=p.technical_level||'intermediate';$('#prefLanguage').value=p.language||'vi';$('#learnEnabled').checked=!!p.learning_enabled;
+  renderMemories(md.memories||[]);$('#settingsStatus').textContent='';
+ }catch(e){$('#settingsStatus').textContent=e.message}
+}
+function renderMemories(items){
+ const root=$('#memoryList');root.replaceChildren();
+ if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='Chưa có bộ nhớ cá nhân.';root.append(p);return}
+ for(const item of items){const row=document.createElement('div');row.className='memory-row';const text=document.createElement('span');text.textContent=item.content;const del=document.createElement('button');del.textContent='Xóa';del.addEventListener('click',async()=>{const r=await fetch('/api/memory/'+encodeURIComponent(item.id),{method:'DELETE'});if(r.ok)openSettings()});row.append(text,del);root.append(row)}
+}
+$('#settingsNav').addEventListener('click',openSettings);
+$('#closeSettings').addEventListener('click',()=>$('#settingsLayer').hidden=true);
+$('#savePreferences').addEventListener('click',async()=>{
+ const b=$('#savePreferences');b.disabled=true;$('#settingsStatus').textContent='Đang lưu…';
+ try{const r=await fetch('/api/preferences',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tone:$('#prefTone').value,response_length:$('#prefLength').value,technical_level:$('#prefLevel').value,language:$('#prefLanguage').value,learning_enabled:$('#learnEnabled').checked})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#settingsStatus').textContent='Đã lưu cài đặt.'}
+ catch(e){$('#settingsStatus').textContent=e.message}finally{b.disabled=false}
+});
+$('#saveMemory').addEventListener('click',async()=>{
+ const content=$('#memoryInput').value.trim();if(!content)return;const b=$('#saveMemory');b.disabled=true;
+ try{const r=await fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({content})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#memoryInput').value='';const m=await fetch('/api/memory').then(x=>x.json());renderMemories(m.memories||[]);$('#settingsStatus').textContent='Đã lưu bộ nhớ.'}
+ catch(e){$('#settingsStatus').textContent=e.message}finally{b.disabled=false}
+});
