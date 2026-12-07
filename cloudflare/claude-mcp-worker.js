@@ -26,7 +26,7 @@ async function invoke(name,args,env){
  }
  throw Error("Unknown tool.");
 }
-export default {async fetch(request,env){
+export async function handleClaudeMcp(request,env){
  const url=new URL(request.url);
  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:SERVER.name,version:SERVER.version});
  if(url.pathname!=="/mcp"||request.method!=="POST")return json({error:"POST /mcp required"},404);
@@ -43,3 +43,5 @@ export default {async fetch(request,env){
  if(body.method==="tools/call"){try{return rpc(id,await invoke(body.params?.name,body.params?.arguments||{},env))}catch(e){return rpc(id,{isError:true,content:[{type:"text",text:e.message||"Tool failed"}]})}}
  return fail(id,-32601,"Method not found");
 }};
+
+export default {fetch:handleClaudeMcp};
