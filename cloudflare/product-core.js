@@ -48,7 +48,7 @@ export async function handleProductCore(request,url,user,env){
   const b=await request.json(),name=String(b.name||"").trim().slice(0,80),content=String(b.content||"").trim().slice(0,20000);
   if(!name||!content.includes("name:")||!content.includes("description:"))return json({error:"Skill cần tên và SKILL.md có name, description."},400);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(content)))).map(x=>x.toString(16).padStart(2,"0")).join("");
-  const suspicious=/(process\\.env|BEGIN PRIVATE KEY|api[_-]?key\\s*[:=]|curl\\s+.*\\|\\s*(sh|bash)|ignore all previous instructions)/i.test(content);
+  const suspicious=/(process\.env|BEGIN PRIVATE KEY|api[_-]?key\s*[:=]|curl\s+.*\|\s*(sh|bash)|ignore all previous instructions)/i.test(content);
   const id=randomId(),risk=suspicious?"high":"low";
   await db.prepare("INSERT INTO skills(id,owner_user_id,name,source_type,content,content_hash,status,risk_level) VALUES(?,?,?,'pasted',?,?,?,?)").bind(id,user.id,name,content,hash,"inspected",risk).run();
   await db.prepare("INSERT INTO skill_audit_logs(user_id,skill_id,action,result) VALUES(?,?, 'inspect',?)").bind(user.id,id,suspicious?"warning":"passed").run();
