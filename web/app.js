@@ -115,3 +115,55 @@ $('#useReferralForm').addEventListener('submit',async e=>{
  try{const r=await fetch('/api/rewards/referral',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#referralStatus').textContent=d.message;$('#useReferralCode').value=''}
  catch(err){$('#referralStatus').textContent=err.message}finally{b.disabled=false}
 });
+
+let activeSupportConversation=null;
+const platformNames={telegram:'Telegram',messenger:'Messenger',zalo:'Zalo OA',discord:'Discord',tiktok:'TikTok'};
+async function openSupport(){
+ if(!state.user){openAuth('login');return}
+ $('#supportLayer').hidden=false;$('#settingsLayer').hidden=true;await Promise.all([loadChannelCards(),loadInbox(),loadKnowledge()]);
+}
+async function loadChannelCards(){
+ const r=await fetch('/api/channels'),d=await r.json();if(!r.ok)throw Error(d.error);
+ const root=$('#channelGrid');root.replaceChildren();
+ for(const channel of d.channels||[]){
+  const card=document.createElement('article');card.className='channel-card';
+  const name=document.createElement('strong');name.textContent=platformNames[channel.platform]||channel.platform;
+  const status=document.createElement('span');status.className='channel-status '+channel.connection_status;status.textContent=({not_connected:'Chưa kết nối',pending:'Chờ cấu hình',connected:'Đã kết nối',needs_review:'Cần xét duyệt',disabled:'Đã tắt',error:'Lỗi'})[channel.connection_status]||channel.connection_status;
+  const detail=document.createElement('small');detail.textContent=channel.display_name||'Chưa thêm tài khoản';
+  const btn=document.createElement('button');btn.className='account-button';btn.textContent=channel.connection_status==='connected'?'Quản lý':'Thiết lập';btn.addEventListener('click',()=>showChannelGuide(channel.platform));
+  card.append(name,status,detail,btn);root.append(card);
+ }
+}
+function showChannelGuide(platform){
+ const guide={
+ telegram:'Tạo bot bằng @BotFather, sau đó cấu hình TELEGRAM_BOT_TOKEN và TELEGRAM_WEBHOOK_SECRET trong Worker Secrets. Cần đăng ký webhook HTTPS.',
+ messenger:'Cần Meta Developer App, Facebook Page, Page Access Token, App Secret, Verify Token, quyền Messenger và webhook đã subscribe.',
+ zalo:'Cần Zalo Official Account, ứng dụng Zalo Developers, OAuth access token, OA secret và webhook URL. Tài khoản Zalo cá nhân không thay thế OA.',
+ discord:'Cần Discord Developer Application, Bot Token, bật đúng Gateway Intents hoặc HTTP Interactions Endpoint và xác minh chữ ký.',
+ tiktok:'Cần TikTok for Business Developer App, tài khoản đủ điều kiện, Business Messaging API access, OAuth và webhook subscription. Có bước xét duyệt bảo mật.'
+ };
+ alert((platformNames[platform]||platform)+'\n\n'+guide[platform]+'\n\nKhông gửi token vào khung chat hoặc GitHub.');
+}
+async function loadInbox(){
+ const r=await fetch('/api/support/conversations'),d=await r.json();if(!r.ok)throw Error(d.error);
+ const root=$('#conversationList');root.replaceChildren();
+ if(!(d.conversations||[]).length){root.textContent='Chưa có hội thoại. Kết nối kênh qua API chính thức để nhận tin.';return}
+ for(const c of d.conversations){const b=document.createElement('button');b.className='conversation-item'+(activeSupportConversation===c.id?' selected':'');const title=document.createElement('strong');title.textContent=c.customer_display_name||c.external_customer_id;const meta=document.createElement('small');meta.textContent=(platformNames[c.platform]||c.platform)+' · '+c.status+' · '+(c.intent||'Chưa phân loại');b.append(title,meta);b.addEventListener('click',()=>loadThread(c.id));root.append(b)}
+}
+async function loadThread(id){
+ activeSupportConversation=id;const r=await fetch('/api/support/conversations/'+encodeURIComponent(id)),d=await r.json();if(!r.ok)throw Error(d.error);
+ $('#threadHeading').textContent=(d.conversation.customer_display_name||d.conversation.external_customer_id)+' · '+d.conversation.platform+' · '+d.conversation.status;
+ const root=$('#threadMessages');root.replaceChildren();
+ for(const m of d.messages||[]){const el=document.createElement('article');el.className='thread-message '+m.sender_type;const label=document.createElement('small');label.textContent=m.sender_type+' · '+m.direction;const content=document.createElement('p');content.textContent=m.content;el.append(label,content);root.append(el)}
+ $('#handoffButton').disabled=d.conversation.status==='human_active';$('#resumeButton').disabled=d.conversation.status!=='human_active';
+ await loadInbox();
+}
+async function loadKnowledge(){
+ const r=await fetch('/api/support/knowledge'),d=await r.json();if(!r.ok)throw Error(d.error);const root=$('#knowledgeList');root.replaceChildren();
+ for(const item of d.articles||[]){const row=document.createElement('div');row.className='knowledge-item';const title=document.createElement('span');title.textContent=item.title;const del=document.createElement('button');del.textContent='Xóa';del.addEventListener('click',async()=>{await fetch('/api/support/knowledge/'+item.id,{method:'DELETE'});loadKnowledge()});row.append(title,del);root.append(row)}
+}
+$('#supportNav').addEventListener('click',openSupport);$('#closeSupport').addEventListener('click',()=>$('#supportLayer').hidden=true);
+$('#refreshInbox').addEventListener('click',()=>loadInbox().catch(e=>alert(e.message)));
+$('#handoffButton').addEventListener('click',async()=>{if(!activeSupportConversation)return;const r=await fetch('/api/support/conversations/'+activeSupportConversation+'/handoff',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reason:'Nhân viên tiếp quản hội thoại'})});if(r.ok)loadThread(activeSupportConversation)});
+$('#resumeButton').addEventListener('click',async()=>{if(!activeSupportConversation)return;const r=await fetch('/api/support/conversations/'+activeSupportConversation+'/resume',{method:'POST'});if(r.ok)loadThread(activeSupportConversation)});
+$('#knowledgeForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const r=await fetch('/api/support/knowledge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:$('#knowledgeTitle').value,content:$('#knowledgeContent').value})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#knowledgeTitle').value='';$('#knowledgeContent').value='';await loadKnowledge()}catch(err){alert(err.message)}finally{b.disabled=false}});
