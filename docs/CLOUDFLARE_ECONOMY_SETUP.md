@@ -52,3 +52,9 @@ Automatic shortlink callbacks, automatic community membership verification, a re
 - Slash commands are routed before model inference. Supported commands include `/help`, `/style`, `/learn`, `/memory` and basic `/skill list`.
 
 Skill inspection currently accepts pasted SKILL.md content and stores small instruction-only content in D1. It is not a complete security scanner and does not execute scripts. GitHub/ZIP ingestion, R2 storage, skill version management and sandbox execution are future phases.
+
+
+## Customer service database migration
+Apply `migrations/0003_customer_service.sql` after migrations 0001 and 0002. It creates the five-platform channel registry, unified conversation/message inbox, agent handoff, business knowledge base and webhook idempotency tables.
+
+The Customer Service Center is available from the app sidebar after login. At this stage it is the management UI and data/API foundation. It does not yet receive or send live platform messages. Provider OAuth/token flows, webhook signature validation and send adapters must be implemented and tested per platform before switching any channel to connected.
